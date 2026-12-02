@@ -1,3 +1,4 @@
+import examRoutes from './routes/exam.routes.js';
 import cors from 'cors';
 import express from 'express';
 import { env } from './config/env.js';
@@ -13,7 +14,8 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/subjects', subjectRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/questions', questionRoutes);
-app.use('/api/attempts', attemptRoutes);       
+app.use('/api/attempts', attemptRoutes); 
+app.use('/api/exams', examRoutes);       
 app.use(notFound);
 app.use(errorHandler);
 
