@@ -219,3 +219,30 @@ export const deleteExam = async (req, res) => {
   await exam.deleteOne();
   res.json({ message: 'Đã xóa đề thi' });
 };
+// GET /api/exams/open: các đề đang mở, cho thí sinh
+export const listOpenExams = async (req, res) => {
+  const now = new Date();
+  const exams = await Exam.find({ openAt: { $lte: now }, closeAt: { $gte: now } })
+    .populate('subject', 'code name')
+    .sort({ closeAt: 1 }) // đề sắp đóng hiện lên trước
+    .lean();
+
+  // Aggregation: đếm thí sinh này đã thi mỗi đề bao nhiêu lần
+  const used = await Attempt.aggregate([
+    { $match: { user: req.user._id, exam: { $in: exams.map((exam) => exam._id) } } },
+    { $group: { _id: '$exam', count: { $sum: 1 } } },
+  ]);
+  const usedByExam = new Map(used.map(({ _id, count }) => [String(_id), count]));
+
+  // Không gửi danh sách câu hỏi cho thí sinh, chỉ gửi số câu
+  const items = exams.map(({ questions, createdBy, ...exam }) => {
+    const attemptsUsed = usedByExam.get(String(exam._id)) ?? 0;
+    return {
+      ...exam,
+      questionCount: questions.length,
+      attemptsUsed,
+      canStart: attemptsUsed < exam.maxAttempts,
+    };
+  });
+  res.json({ data: items });
+};
