@@ -33,6 +33,11 @@ const Navbar = () => {
           </NavLink>
         )}
         {user?.role === 'student' && (
+          <NavLink to="/open-exams" className={navClass}>
+            Kỳ thi đang mở
+          </NavLink>
+        )}
+        {user?.role === 'student' && (
           <NavLink to="/attempts" className={navClass}>
             Lịch sử thi
           </NavLink>
