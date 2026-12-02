@@ -1,0 +1,39 @@
+import { Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout.jsx';
+import RequireRole from './components/RequireRole.jsx';
+import HomePage from './pages/HomePage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+import QuestionListPage from './pages/QuestionListPage.jsx';
+import QuestionFormPage from './pages/QuestionFormPage.jsx';
+import QuestionImportPage from './pages/QuestionImportPage.jsx';
+import AttemptHistoryPage from './pages/AttemptHistoryPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
+
+// Các thành viên khác thêm route của mình vào trong <Route element={<Layout />}>
+const App = () => (
+  <Routes>
+    <Route element={<Layout />}>
+      <Route index element={<HomePage />} />
+      <Route path="login" element={<LoginPage />} />
+      <Route path="register" element={<RegisterPage />} />
+
+      <Route element={<RequireRole roles={['lecturer', 'admin']} />}>
+        <Route path="questions">
+          <Route index element={<QuestionListPage />} />
+          <Route path="new" element={<QuestionFormPage />} />
+          <Route path="import" element={<QuestionImportPage />} />
+          <Route path=":id/edit" element={<QuestionFormPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<RequireRole roles={['student']} />}>
+        <Route path="attempts" element={<AttemptHistoryPage />} />
+      </Route>
+
+      <Route path="*" element={<NotFoundPage />} />
+    </Route>
+  </Routes>
+);
+
+export default App;
