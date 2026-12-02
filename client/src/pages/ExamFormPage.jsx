@@ -126,8 +126,8 @@ const ExamFormPage = () => {
       )}
 
       <form onSubmit={handleSubmit} noValidate>
-        <FormField label="Tên đề" name="title" value={form.title} onChange={handleChange} error={errors.title} />
-        <FormField label="Mã đề" name="code" value={form.code} onChange={handleChange} error={errors.code} />
+        <FormField type="text" label="Tên đề" name="title" value={form.title} onChange={handleChange} error={errors.title} />
+        <FormField type="text" label="Mã đề" name="code" value={form.code} onChange={handleChange} error={errors.code} />
         <FormField
           as="select"
           label="Môn học"
