@@ -47,6 +47,11 @@ const Navbar = () => {
             Môn học
           </NavLink>
         )}
+        {user?.role === 'admin' && (
+          <NavLink to="/admin/users" className={navClass}>
+            Tài khoản
+          </NavLink>
+        )}
 
         <span className="spacer" />
 
