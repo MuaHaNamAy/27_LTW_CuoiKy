@@ -1,3 +1,4 @@
+import OpenExamsPage from './pages/OpenExamsPage.jsx';
 import ExamFormPage from './pages/ExamFormPage.jsx';
 import ExamListPage from './pages/ExamListPage.jsx';
 import AdminSubjectsPage from './pages/admin/AdminSubjectsPage.jsx';
@@ -32,6 +33,7 @@ const App = () => (
 
       <Route element={<RequireRole roles={['student']} />}>
         <Route path="attempts" element={<AttemptHistoryPage />} />
+        <Route path="open-exams" element={<OpenExamsPage />} />
       </Route>
 
       <Route element={<RequireRole roles={['admin']} />}>                
