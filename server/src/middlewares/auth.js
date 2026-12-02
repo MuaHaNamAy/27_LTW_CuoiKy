@@ -17,6 +17,7 @@ export const protect = async (req, _res, next) => {
 
   const user = await User.findById(payload.id);
   if (!user) throw new ApiError(401, 'Tài khoản không còn tồn tại');
+  if (user.isActive === false) throw new ApiError(403, 'Tài khoản đã bị khóa');
   req.user = user;
   next();
 };

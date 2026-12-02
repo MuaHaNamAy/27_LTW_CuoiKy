@@ -37,6 +37,9 @@ export const login = async (req, res) => {
   if (!user || !(await user.comparePassword(password))) {
     throw new ApiError(401, 'Email hoặc mật khẩu không đúng');
   }
+  if (user.isActive === false) {
+    throw new ApiError(403, 'Tài khoản đã bị khóa, hãy liên hệ quản trị viên');
+  }
   res.json({ token: signToken(user), user: toPublicUser(user) });
 };
 
