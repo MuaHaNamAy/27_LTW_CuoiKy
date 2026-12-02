@@ -1,3 +1,5 @@
+import ExamFormPage from './pages/ExamFormPage.jsx';
+import ExamListPage from './pages/ExamListPage.jsx';
 import AdminSubjectsPage from './pages/admin/AdminSubjectsPage.jsx';
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
@@ -35,6 +37,11 @@ const App = () => (
       <Route element={<RequireRole roles={['admin']} />}>                
         <Route path="admin/subjects" element={<AdminSubjectsPage />} />  
       </Route> 
+      <Route element={<RequireRole roles={['lecturer']} />}>
+        <Route path="exams" element={<ExamListPage />} />
+        <Route path="exams/new" element={<ExamFormPage />} />
+        <Route path="exams/:id/edit" element={<ExamFormPage />} />
+      </Route>
       <Route path="*" element={<NotFoundPage />} />
       
     </Route>
