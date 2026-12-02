@@ -1,6 +1,8 @@
 //xem,thêm,sửa,xóa
 import mongoose from 'mongoose';
 import { Subject } from '../models/Subject.js';
+import { Exam } from '../models/Exam.js';
+import { Question } from '../models/Question.js';
 import { ApiError } from '../utils/ApiError.js';
 
 const CODE_RE = /^[A-Z0-9]{2,10}$/;
@@ -51,10 +53,22 @@ export const updateSubject = async (req, res) => {
   await subject.save();
   res.json(subject);
 };
-
-// Xoá /api/subjects/:id
 export const deleteSubject = async (req, res) => {
   const subject = await findSubject(req.params.id);
+
+  // Đếm song song số câu hỏi và số đề thi đang dùng môn này
+  const [questionCount, examCount] = await Promise.all([
+    Question.countDocuments({ subject: subject._id }),
+    Exam.countDocuments({ subject: subject._id }),
+  ]);
+
+  if (questionCount > 0 || examCount > 0) {
+    throw new ApiError(
+      409,
+      `Không thể xóa: môn đang có ${questionCount} câu hỏi và ${examCount} đề thi`,
+    );
+  }
+
   await subject.deleteOne();
   res.json({ message: 'Đã xóa môn học' });
 };
