@@ -1,3 +1,4 @@
+import AdminSubjectsPage from './pages/admin/AdminSubjectsPage.jsx';
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import RequireRole from './components/RequireRole.jsx';
@@ -31,7 +32,11 @@ const App = () => (
         <Route path="attempts" element={<AttemptHistoryPage />} />
       </Route>
 
+      <Route element={<RequireRole roles={['admin']} />}>                
+        <Route path="admin/subjects" element={<AdminSubjectsPage />} />  
+      </Route> 
       <Route path="*" element={<NotFoundPage />} />
+      
     </Route>
   </Routes>
 );
