@@ -27,6 +27,11 @@ const Navbar = () => {
             Ngân hàng câu hỏi
           </NavLink>
         )}
+        {user?.role === 'lecturer' && (
+          <NavLink to="/exams" className={navClass}>
+            Đề thi
+          </NavLink>
+        )}
         {user?.role === 'student' && (
           <NavLink to="/attempts" className={navClass}>
             Lịch sử thi
