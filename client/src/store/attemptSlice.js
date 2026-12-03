@@ -1,0 +1,221 @@
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import api from '../api/api';
+
+const getDraftKey = (attemptId) => `exam_draft_${attemptId}`;
+
+const loadDraftFromStorage = (attemptId) => {
+  try {
+    const raw = localStorage.getItem(getDraftKey(attemptId));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveDraftToStorage = (attemptId, draftData) => {
+  try {
+    localStorage.setItem(getDraftKey(attemptId), JSON.stringify(draftData));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn storage
+  }
+};
+
+export const clearDraftFromStorage = (attemptId) => {
+  try {
+    localStorage.removeItem(getDraftKey(attemptId));
+  } catch {
+    // Ignore
+  }
+};
+
+// Thunk 1: Vào thi bằng mã đề hoặc examId
+export const startAttempt = createAsyncThunk(
+  'attempt/startAttempt',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const res = await api.post('/attempts', payload);
+      return res.data?.data || res.data;
+    } catch (err) {
+      return rejectWithValue(
+        err.response?.data?.message || 'Không thể bắt đầu bài thi'
+      );
+    }
+  }
+);
+
+// Thunk 2: Tải dữ liệu lượt thi (khi làm bài hoặc xem kết quả)
+export const fetchAttemptById = createAsyncThunk(
+  'attempt/fetchAttemptById',
+  async (attemptId, { rejectWithValue }) => {
+    try {
+      const res = await api.get(`/attempts/${attemptId}`);
+      return res.data?.data || res.data;
+    } catch (err) {
+      return rejectWithValue(
+        err.response?.data?.message || 'Không thể tải dữ liệu bài thi'
+      );
+    }
+  }
+);
+
+// Thunk 3: Nộp bài (thủ công hoặc tự nộp khi hết giờ)
+export const submitAttempt = createAsyncThunk(
+  'attempt/submitAttempt',
+  async ({ attemptId, autoSubmitted = false }, { getState, rejectWithValue }) => {
+    try {
+      const { answers, tabSwitchCount } = getState().attempt;
+      const formattedAnswers = Object.entries(answers).map(
+        ([questionId, selectedOptionId]) => ({
+          questionId,
+          selectedOptionId,
+        })
+      );
+
+      const res = await api.post(`/attempts/${attemptId}/submit`, {
+        answers: formattedAnswers,
+        tabSwitchCount,
+        autoSubmitted,
+      });
+
+      clearDraftFromStorage(attemptId);
+      return res.data?.data || res.data;
+    } catch (err) {
+      return rejectWithValue(
+        err.response?.data?.message || 'Nộp bài thất bại, vui lòng thử lại'
+      );
+    }
+  }
+);
+
+const initialState = {
+  currentAttempt: null,
+  currentIndex: 0,
+  answers: {}, // { [questionId]: optionId }
+  flagged: {}, // { [questionId]: true }
+  tabSwitchCount: 0,
+  loading: false,
+  submitting: false,
+  error: null,
+};
+
+const attemptSlice = createSlice({
+  name: 'attempt',
+  initialState,
+  reducers: {
+    setCurrentIndex(state, action) {
+      state.currentIndex = action.payload;
+    },
+    selectOption(state, action) {
+      const { questionId, optionId } = action.payload;
+      state.answers[questionId] = optionId;
+      if (state.currentAttempt?._id) {
+        saveDraftToStorage(state.currentAttempt._id, {
+          answers: state.answers,
+          flagged: state.flagged,
+          tabSwitchCount: state.tabSwitchCount,
+        });
+      }
+    },
+    toggleFlagQuestion(state, action) {
+      const questionId = action.payload;
+      state.flagged[questionId] = !state.flagged[questionId];
+      if (state.currentAttempt?._id) {
+        saveDraftToStorage(state.currentAttempt._id, {
+          answers: state.answers,
+          flagged: state.flagged,
+          tabSwitchCount: state.tabSwitchCount,
+        });
+      }
+    },
+    incrementTabSwitch(state) {
+      state.tabSwitchCount += 1;
+      if (state.currentAttempt?._id) {
+        saveDraftToStorage(state.currentAttempt._id, {
+          answers: state.answers,
+          flagged: state.flagged,
+          tabSwitchCount: state.tabSwitchCount,
+        });
+      }
+    },
+    resetAttemptState() {
+      return initialState;
+    },
+  },
+  extraReducers: (builder) => {
+    const hydrateAttempt = (state, attemptData) => {
+      state.currentAttempt = attemptData;
+      state.currentIndex = 0;
+
+      // Khôi phục đáp án từ server kết hợp với bản nháp localStorage (nếu đang thi)
+      const serverAnswers = {};
+      (attemptData.questions || []).forEach((q) => {
+        if (q.selectedOptionId) {
+          serverAnswers[q.questionId] = q.selectedOptionId;
+        }
+      });
+
+      if (attemptData.status === 'in_progress') {
+        const draft = loadDraftFromStorage(attemptData._id);
+        state.answers = { ...serverAnswers, ...(draft?.answers || {}) };
+        state.flagged = draft?.flagged || {};
+        state.tabSwitchCount = Math.max(
+          attemptData.tabSwitchCount || 0,
+          draft?.tabSwitchCount || 0
+        );
+      } else {
+        state.answers = serverAnswers;
+        state.flagged = {};
+        state.tabSwitchCount = attemptData.tabSwitchCount || 0;
+        clearDraftFromStorage(attemptData._id);
+      }
+    };
+
+    builder
+      .addCase(startAttempt.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(startAttempt.fulfilled, (state, action) => {
+        state.loading = false;
+        hydrateAttempt(state, action.payload);
+      })
+      .addCase(startAttempt.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchAttemptById.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchAttemptById.fulfilled, (state, action) => {
+        state.loading = false;
+        hydrateAttempt(state, action.payload);
+      })
+      .addCase(fetchAttemptById.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(submitAttempt.pending, (state) => {
+        state.submitting = true;
+        state.error = null;
+      })
+      .addCase(submitAttempt.fulfilled, (state, action) => {
+        state.submitting = false;
+        hydrateAttempt(state, action.payload);
+      })
+      .addCase(submitAttempt.rejected, (state, action) => {
+        state.submitting = false;
+        state.error = action.payload;
+      });
+  },
+});
+
+export const {
+  setCurrentIndex,
+  selectOption,
+  toggleFlagQuestion,
+  incrementTabSwitch,
+  resetAttemptState,
+} = attemptSlice.actions;
+
+export default attemptSlice.reducer;
