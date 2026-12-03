@@ -6,12 +6,18 @@ const attemptSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam' },
+    status: {type: String, enum: ['in_progress', 'submitted'], default: 'in_progress', index: true},
     examTitle: { type: String, required: true },
     score: { type: Number, min: 0, max: 10, default: 0 },
     correctCount: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },
+    shuffledQuestions: [shuffledQuestionSchema],
+    answers: [answerSchema],
     startedAt: { type: Date, required: true },
+    expiresAt: {type: Date, required: true},
     submittedAt: { type: Date },
+    autoSubmitted: {type: Boolean, default: false},
+    tabSwitchCount: {type: Number, default: 0},
   },
   { timestamps: true }
 );
