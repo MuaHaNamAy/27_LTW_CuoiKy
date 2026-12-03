@@ -14,6 +14,9 @@ import QuestionFormPage from './pages/QuestionFormPage.jsx';
 import QuestionImportPage from './pages/QuestionImportPage.jsx';
 import AttemptHistoryPage from './pages/AttemptHistoryPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import JoinExamPage from './pages/JoinExamPage';
+import TakeExamPage from './pages/TakeExamPage';
+import AttemptResultPage from './pages/AttemptResultPage';
 
 // Các thành viên khác thêm route của mình vào trong <Route element={<Layout />}>
 const App = () => (
@@ -22,7 +25,10 @@ const App = () => (
       <Route index element={<HomePage />} />
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />
-
+      
+      <Route path="/join-exam" element={<JoinExamPage />} />
+      <Route path="/attempts/:id/take" element={<TakeExamPage />} />
+      <Route path="/attempts/:id/result" element={<AttemptResultPage />} />
       <Route element={<RequireRole roles={['lecturer', 'admin']} />}>
         <Route path="questions">
           <Route index element={<QuestionListPage />} />
