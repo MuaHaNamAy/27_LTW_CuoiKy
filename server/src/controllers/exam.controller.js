@@ -227,21 +227,32 @@ export const listOpenExams = async (req, res) => {
     .sort({ closeAt: 1 }) // đề sắp đóng hiện lên trước
     .lean();
 
-  // Aggregation: đếm thí sinh này đã thi mỗi đề bao nhiêu lần
+  // Aggregation: với mỗi đề, đếm số bài thí sinh này ĐÃ NỘP
+  // và lấy id lượt thi đang làm dở (nếu có) để hiện nút "Làm tiếp"
   const used = await Attempt.aggregate([
     { $match: { user: req.user._id, exam: { $in: exams.map((exam) => exam._id) } } },
-    { $group: { _id: '$exam', count: { $sum: 1 } } },
+    {
+      $group: {
+        _id: '$exam',
+        submitted: { $sum: { $cond: [{ $eq: ['$status', 'submitted'] }, 1, 0] } },
+        inProgressId: { $max: { $cond: [{ $eq: ['$status', 'in_progress'] }, '$_id', null] } },
+      },
+    },
   ]);
-  const usedByExam = new Map(used.map(({ _id, count }) => [String(_id), count]));
+  const usedByExam = new Map(used.map((item) => [String(item._id), item]));
 
   // Không gửi danh sách câu hỏi cho thí sinh, chỉ gửi số câu
   const items = exams.map(({ questions, createdBy, ...exam }) => {
-    const attemptsUsed = usedByExam.get(String(exam._id)) ?? 0;
+    const usage = usedByExam.get(String(exam._id));
+    const attemptsUsed = usage?.submitted ?? 0;
+    const inProgressAttemptId = usage?.inProgressId ?? null;
     return {
       ...exam,
       questionCount: questions.length,
       attemptsUsed,
-      canStart: attemptsUsed < exam.maxAttempts,
+      inProgressAttemptId,
+      // Đang làm dở thì luôn được làm tiếp; chưa thì còn lượt mới được vào thi
+      canStart: Boolean(inProgressAttemptId) || attemptsUsed < exam.maxAttempts,
     };
   });
   res.json({ data: items });
