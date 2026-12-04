@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import api from '../api/api';
+import { api } from '../api/api';
 
 const getDraftKey = (attemptId) => `exam_draft_${attemptId}`;
 
@@ -34,10 +34,10 @@ export const startAttempt = createAsyncThunk(
   async (payload, { rejectWithValue }) => {
     try {
       const res = await api.post('/attempts', payload);
-      return res.data?.data || res.data;
+      return res?.data?.data || res?.data || res;
     } catch (err) {
       return rejectWithValue(
-        err.response?.data?.message || 'Không thể bắt đầu bài thi'
+        err.response?.data?.message || err.message || 'Không thể bắt đầu bài thi'
       );
     }
   }
@@ -49,10 +49,10 @@ export const fetchAttemptById = createAsyncThunk(
   async (attemptId, { rejectWithValue }) => {
     try {
       const res = await api.get(`/attempts/${attemptId}`);
-      return res.data?.data || res.data;
+      return res?.data?.data || res?.data || res;
     } catch (err) {
       return rejectWithValue(
-        err.response?.data?.message || 'Không thể tải dữ liệu bài thi'
+        err.response?.data?.message || err.message || 'Không thể tải dữ liệu bài thi'
       );
     }
   }
@@ -78,10 +78,10 @@ export const submitAttempt = createAsyncThunk(
       });
 
       clearDraftFromStorage(attemptId);
-      return res.data?.data || res.data;
+      return res?.data?.data || res?.data || res;
     } catch (err) {
       return rejectWithValue(
-        err.response?.data?.message || 'Nộp bài thất bại, vui lòng thử lại'
+        err.response?.data?.message || err.message || 'Nộp bài thất bại, vui lòng thử lại'
       );
     }
   }
