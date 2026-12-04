@@ -114,6 +114,9 @@ const ExamListPage = () => {
                   <td>{EXAM_STATUS_LABELS[exam.status]}</td>
                   <td>
                     <div className="actions">
+                      <Link className="btn" to={`/exams/${exam._id}/results`}>
+                        Kết quả
+                      </Link>
                       <Link className="btn" to={`/exams/${exam._id}/edit`}>
                         Sửa
                       </Link>
