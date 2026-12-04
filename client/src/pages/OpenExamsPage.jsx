@@ -47,7 +47,11 @@ const OpenExamsPage = () => {
                     {exam.attemptsUsed} / {exam.maxAttempts} lần
                   </td>
                   <td>
-                    {exam.canStart ? (
+                    {exam.inProgressAttemptId ? (
+                      <Link className="btn" to={`/attempts/${exam.inProgressAttemptId}/take`}>
+                        Làm tiếp
+                      </Link>
+                    ) : exam.canStart ? (
                       <Link className="btn" to={`/exams/${exam._id}/take`}>
                         Vào thi
                       </Link>
