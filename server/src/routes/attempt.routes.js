@@ -1,9 +1,19 @@
 import { Router } from 'express';
-import { listMyAttempts } from '../controllers/attempt.controller.js';
+import {
+  listMyAttempts,
+  startAttempt,
+  getAttemptById,
+  submitAttempt,
+} from '../controllers/attempt.controller.js';
 import { protect, requireRole } from '../middlewares/auth.js';
 
 const router = Router();
 
-router.get('/', protect, requireRole('student'), listMyAttempts);
+router.use(protect);
+
+router.get('/', requireRole('student'), listMyAttempts);
+router.post('/', requireRole('student'), startAttempt);
+router.get('/:id', getAttemptById);
+router.post('/:id/submit', requireRole('student'), submitAttempt);
 
 export default router;

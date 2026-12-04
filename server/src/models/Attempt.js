@@ -1,5 +1,36 @@
 import mongoose from 'mongoose';
 
+const answerSchema = new mongoose.Schema(
+  {
+    questionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Question',
+      required: true,
+    },
+    selectedOptionIds: {
+      type: [String],
+      default: [],
+    },
+    isCorrect: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { _id: false }
+);
+
+const shuffledQuestionSchema = new mongoose.Schema(
+  {
+    questionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Question',
+      required: true,
+    },
+    optionOrder: [{ type: String }],
+  },
+  { _id: false }
+);
+
 // Model tối thiểu phục vụ "lịch sử thi". Người làm chức năng làm bài/nộp bài sẽ bổ sung
 // thêm các trường (answers, status, ...) và tạo bản ghi khi thí sinh nộp bài.
 const attemptSchema = new mongoose.Schema(
@@ -12,6 +43,19 @@ const attemptSchema = new mongoose.Schema(
     totalQuestions: { type: Number, default: 0 },
     startedAt: { type: Date, required: true },
     submittedAt: { type: Date },
+
+    // Các trường bổ sung cho chức năng làm bài & chấm điểm (Thành viên 3)
+    status: {
+      type: String,
+      enum: ['in_progress', 'submitted'],
+      default: 'in_progress',
+      index: true,
+    },
+    shuffledQuestions: [shuffledQuestionSchema],
+    answers: [answerSchema],
+    expiresAt: { type: Date },
+    autoSubmitted: { type: Boolean, default: false },
+    tabSwitchCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
