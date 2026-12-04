@@ -3,6 +3,8 @@ import {
   createExam,
   deleteExam,
   getExam,
+  getExamAttempts,
+  getExamStats,
   getQuestionCounts,
   listMyExams,
   listOpenExams,
@@ -25,5 +27,7 @@ router.use(requireRole('lecturer'));
 router.get('/question-counts', getQuestionCounts);
 router.route('/').get(listMyExams).post(createExam);
 router.route('/:id').get(getExam).put(updateExam).delete(deleteExam);
+router.get('/:id/attempts', getExamAttempts); // bảng điểm
+router.get('/:id/stats', getExamStats); // thống kê phổ điểm
 
 export default router;

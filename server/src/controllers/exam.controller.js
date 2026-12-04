@@ -178,6 +178,107 @@ export const getExam = async (req, res) => {
   res.json({ ...exam.toObject(), status: examStatus(exam), hasAttempts });
 };
 
+// Các cách sắp xếp bảng điểm mà client được chọn (không nhận tên trường tùy ý từ query)
+const RESULT_SORTS = {
+  '-score': { score: -1, submittedAt: 1 }, // điểm cao trước, cùng điểm thì ai nộp trước đứng trước
+  score: { score: 1, submittedAt: 1 },
+  '-submittedAt': { submittedAt: -1 },
+  name: { 'student.name': 1 },
+};
+
+// GET /api/exams/:id/attempts: bảng điểm các bài đã nộp của một đề (có phân trang, sắp xếp)
+export const getExamAttempts = async (req, res) => {
+  const exam = await findOwnedExam(req.params.id, req.user);
+  const pageInfo = parsePagination(req.query, 10);
+  const sort = Object.hasOwn(RESULT_SORTS, req.query.sort) ? req.query.sort : '-score';
+
+  const [result] = await Attempt.aggregate([
+    { $match: { exam: exam._id, status: 'submitted' } },
+    // Ghép thông tin thí sinh từ collection users (giống JOIN trong SQL)
+    { $lookup: { from: 'users', localField: 'user', foreignField: '_id', as: 'student' } },
+    { $unwind: '$student' },
+    { $sort: { ...RESULT_SORTS[sort], _id: 1 } },
+    {
+      // $facet: chạy 2 nhánh trên cùng dữ liệu, một nhánh lấy trang hiện tại, một nhánh đếm tổng
+      $facet: {
+        items: [
+          { $skip: pageInfo.skip },
+          { $limit: pageInfo.limit },
+          {
+            $project: {
+              score: 1, correctCount: 1, totalQuestions: 1, startedAt: 1, submittedAt: 1, autoSubmitted: 1,
+              student: { _id: '$student._id', name: '$student.name', email: '$student.email' },
+            },
+          },
+        ],
+        total: [{ $count: 'count' }],
+      },
+    },
+  ]).collation({ locale: 'vi' }); // sắp xếp tên theo bảng chữ cái tiếng Việt
+
+  res.json({ ...buildPageResult(result.items, result.total[0]?.count ?? 0, pageInfo), sort });
+};
+
+// Khoảng điểm của phổ điểm: [0,1), [1,2), ..., [9,10]. Mốc cuối 10.01 để điểm 10 rơi vào cột 9–10.
+const SCORE_BOUNDARIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10.01];
+
+// GET /api/exams/:id/stats: điểm trung bình, cao nhất, thấp nhất, số đạt và phổ điểm.
+// Thí sinh thi nhiều lần chỉ tính lượt điểm cao nhất, để không làm lệch thống kê.
+export const getExamStats = async (req, res) => {
+  const exam = await findOwnedExam(req.params.id, req.user);
+
+  const [[stats], inProgress] = await Promise.all([
+    Attempt.aggregate([
+      { $match: { exam: exam._id, status: 'submitted' } },
+      { $sort: { score: -1 } },
+      { $group: { _id: '$user', score: { $first: '$score' }, attempts: { $sum: 1 } } },
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: null,
+                students: { $sum: 1 },
+                submitted: { $sum: '$attempts' },
+                average: { $avg: '$score' },
+                highest: { $max: '$score' },
+                lowest: { $min: '$score' },
+                passed: { $sum: { $cond: [{ $gte: ['$score', 5] }, 1, 0] } },
+              },
+            },
+          ],
+          // $bucket: chia điểm vào từng khoảng rồi đếm số thí sinh mỗi khoảng
+          distribution: [
+            { $bucket: { groupBy: '$score', boundaries: SCORE_BOUNDARIES, default: 'other', output: { count: { $sum: 1 } } } },
+          ],
+        },
+      },
+    ]),
+    Attempt.countDocuments({ exam: exam._id, status: 'in_progress' }),
+  ]);
+
+  const summary = stats.summary[0] ?? { students: 0, submitted: 0, average: null, highest: null, lowest: null, passed: 0 };
+  const countByBucket = new Map(stats.distribution.map(({ _id, count }) => [_id, count]));
+  // Trả đủ 10 khoảng, kể cả khoảng không có ai, để client vẽ biểu đồ luôn
+  const distribution = SCORE_BOUNDARIES.slice(0, -1).map((from) => ({
+    from,
+    to: from + 1,
+    count: countByBucket.get(from) ?? 0,
+  }));
+
+  res.json({
+    exam: { _id: exam._id, code: exam.code, title: exam.title },
+    students: summary.students,
+    submitted: summary.submitted,
+    inProgress,
+    average: summary.average === null ? null : Math.round(summary.average * 100) / 100,
+    highest: summary.highest,
+    lowest: summary.lowest,
+    passed: summary.passed,
+    distribution,
+  });
+};
+
 // POST /api/exams
 export const createExam = async (req, res) => {
   const { errors, data } = await parseExamFields(req.body);
