@@ -11,8 +11,7 @@ const router = Router();
 
 router.use(protect);
 
-router.get('/', protect, requireRole('student'), listMyAttempts);
-
+router.get('/', requireRole('student'), listMyAttempts);
 router.post('/', requireRole('student'), startAttempt);
 router.get('/:id', getAttemptById);
 router.post('/:id/submit', requireRole('student'), submitAttempt);

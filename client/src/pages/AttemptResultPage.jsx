@@ -13,183 +13,168 @@ export default function AttemptResultPage() {
   const { currentAttempt, loading, error } = useSelector((state) => state.attempt);
 
   useEffect(() => {
-    dispatch(fetchAttemptById(id));
-  }, [id, dispatch]);
+    if (id && (!currentAttempt || currentAttempt._id !== id)) {
+      dispatch(fetchAttemptById(id));
+    }
+  }, [id, currentAttempt, dispatch]);
 
   if (loading && !currentAttempt) return <Loading />;
-  if (error) return <ErrorMessage message={error} />;
+  if (error && !currentAttempt) return <ErrorMessage message={error} />;
   if (!currentAttempt) return null;
 
   const questions = currentAttempt.questions || [];
 
   return (
-    <div style={{ maxWidth: '900px', margin: '28px auto', padding: '0 16px' }}>
-      {/* Tổng quan điểm số */}
+    <div style={{ maxWidth: '900px', margin: '24px auto', padding: '0 16px' }}>
       <div
         className="card"
         style={{
-          padding: '24px',
-          borderRadius: '12px',
+          padding: '20px',
+          marginBottom: '20px',
+          borderRadius: '10px',
           border: '1px solid #e5e7eb',
-          marginBottom: '24px',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px',
-          }}
-        >
-          <div>
-            <h2 style={{ margin: 0 }}>
-              Kết quả: {currentAttempt.exam?.title || 'Bài thi'}
-            </h2>
-            <p style={{ color: '#6b7280', marginTop: '6px' }}>
-              Nộp lúc:{' '}
-              {currentAttempt.submittedAt
-                ? new Date(currentAttempt.submittedAt).toLocaleString('vi-VN')
-                : 'N/A'}{' '}
-              {currentAttempt.autoSubmitted ? '(Tự động nộp khi hết giờ)' : ''}
-            </p>
-          </div>
-
-          <div
-            style={{
-              padding: '14px 24px',
-              borderRadius: '10px',
-              backgroundColor: '#eff6ff',
-              border: '1px solid #93c5fd',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: '0.85rem', color: '#1d4ed8', fontWeight: 600 }}>
-              ĐIỂM SỐ (THANG 10)
-            </div>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: '#1e40af' }}>
-              {currentAttempt.scoreOnTen ?? 0}
-            </div>
-          </div>
-        </div>
+        <h2 style={{ marginTop: 0, marginBottom: '8px' }}>
+          Kết quả: {currentAttempt.exam?.title || 'Bài thi trắc nghiệm'}
+        </h2>
+        <p style={{ color: '#6b7280', marginTop: 0 }}>
+          Mã đề: <strong>{currentAttempt.exam?.code || 'N/A'}</strong>
+          {currentAttempt.autoSubmitted && ' • Hệ thống tự động nộp khi hết giờ'}
+        </p>
 
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
             gap: '12px',
-            marginTop: '20px',
-            paddingTop: '16px',
-            borderTop: '1px solid #e5e7eb',
+            marginTop: '16px',
           }}
         >
-          <div>
-            <strong>Số câu đúng:</strong> {currentAttempt.correctCount}/
-            {currentAttempt.totalQuestions}
+          <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#eff6ff', color: '#1e3a8a' }}>
+            <div style={{ fontSize: '13px' }}>Điểm số (thang 10)</div>
+            <div style={{ fontSize: '24px', fontWeight: 700 }}>{currentAttempt.score ?? 0}</div>
           </div>
-          <div>
-            <strong>Tổng điểm câu:</strong> {currentAttempt.score}/
-            {currentAttempt.maxScore}
+
+          <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f0fdf4', color: '#14532d' }}>
+            <div style={{ fontSize: '13px' }}>Số câu đúng</div>
+            <div style={{ fontSize: '24px', fontWeight: 700 }}>
+              {currentAttempt.correctCount ?? 0}/{currentAttempt.totalQuestions ?? questions.length}
+            </div>
           </div>
-          <div>
-            <strong>Số lần rời tab:</strong> {currentAttempt.tabSwitchCount || 0}
+
+          <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#fef2f2', color: '#7f1d1d' }}>
+            <div style={{ fontSize: '13px' }}>Số lần rời tab</div>
+            <div style={{ fontSize: '24px', fontWeight: 700 }}>{currentAttempt.tabSwitchCount ?? 0}</div>
           </div>
         </div>
 
-        <div style={{ marginTop: '20px', display: 'flex', gap: '12px' }}>
-          <Link to="/join-exam" className="btn btn-primary">
-            Nhập mã đề khác
-          </Link>
+        <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
           <Link to="/attempts" className="btn btn-secondary">
             Lịch sử thi
+          </Link>
+          <Link to="/open-exams" className="btn btn-primary">
+            Danh sách kỳ thi
           </Link>
         </div>
       </div>
 
-      {/* Chi tiết từng câu hỏi */}
-      <h3 style={{ marginBottom: '14px' }}>Chi tiết bài làm</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {questions.map((q) => (
-          <div
-            key={q.questionId}
-            className="card"
-            style={{
-              padding: '18px',
-              borderRadius: '10px',
-              border: `1px solid ${q.isCorrect ? '#86efac' : '#fca5a5'}`,
-            }}
-          >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {questions.map((q) => {
+          const selectedIds = q.selectedOptionIds || [];
+          return (
             <div
+              key={q.questionId}
+              className="card"
               style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginBottom: '8px',
-                fontWeight: 700,
+                padding: '18px',
+                borderRadius: '10px',
+                border: q.isCorrect ? '1px solid #86efac' : '1px solid #fca5a5',
               }}
             >
-              <span>Câu {q.index}</span>
-              <span style={{ color: q.isCorrect ? '#16a34a' : '#dc2626' }}>
-                {q.isCorrect ? `+${q.pointsEarned} điểm (Đúng)` : '0 điểm (Sai)'}
-              </span>
-            </div>
-
-            <p style={{ marginBottom: '12px', lineHeight: 1.5 }}>{q.content}</p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {(q.options || []).map((opt, idx) => {
-                const isSelected = q.selectedOptionId === opt.optionId;
-                const isCorrect = opt.isCorrect;
-
-                let bg = 'transparent';
-                let border = '#e5e7eb';
-                if (isCorrect) {
-                  bg = '#dcfce7';
-                  border = '#22c55e';
-                } else if (isSelected && !isCorrect) {
-                  bg = '#fee2e2';
-                  border = '#ef4444';
-                }
-
-                return (
-                  <div
-                    key={opt.optionId}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: `1px solid ${border}`,
-                      backgroundColor: bg,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                    }}
-                  >
-                    <span>
-                      <strong>{OPTION_LABELS[idx] || idx + 1}.</strong> {opt.text}
-                    </span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-                      {isCorrect ? 'Đáp án đúng' : isSelected ? 'Bạn đã chọn' : ''}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {q.explanation && (
               <div
                 style={{
-                  marginTop: '12px',
-                  padding: '10px 12px',
-                  borderRadius: '6px',
-                  backgroundColor: '#f8fafc',
-                  fontSize: '0.92rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '8px',
                 }}
               >
-                <strong>Giải thích:</strong> {q.explanation}
+                <strong>
+                  Câu {q.index} ({q.type === 'multiple' ? 'Nhiều đáp án' : 'Một đáp án'})
+                </strong>
+                <span
+                  style={{
+                    fontWeight: 700,
+                    color: q.isCorrect ? '#15803d' : '#b91c1c',
+                  }}
+                >
+                  {q.isCorrect ? '✓ Đúng' : selectedIds.length === 0 ? 'Chưa trả lời' : '✗ Sai'}
+                </span>
               </div>
-            )}
-          </div>
-        ))}
+
+              <p style={{ marginTop: 0, marginBottom: '12px', whiteSpace: 'pre-line' }}>
+                {q.content}
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {(q.options || []).map((opt, idx) => {
+                  const isSelected = selectedIds.includes(opt.optionId);
+                  let bg = '#ffffff';
+                  let border = '1px solid #e5e7eb';
+
+                  if (opt.isCorrect) {
+                    bg = '#dcfce7';
+                    border = '1px solid #22c55e';
+                  } else if (isSelected && !opt.isCorrect) {
+                    bg = '#fee2e2';
+                    border = '1px solid #ef4444';
+                  }
+
+                  return (
+                    <div
+                      key={opt.optionId}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '6px',
+                        backgroundColor: bg,
+                        border,
+                        color: '#111827',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                      }}
+                    >
+                      <span>
+                        <strong>{OPTION_LABELS[idx] || idx + 1}.</strong> {opt.text}
+                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 600 }}>
+                        {opt.isCorrect && 'Đáp án đúng'}
+                        {opt.isCorrect && isSelected && ' • '}
+                        {isSelected && 'Bạn chọn'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {q.explanation && (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '6px',
+                    backgroundColor: '#f8fafc',
+                    color: '#334155',
+                    fontSize: '14px',
+                  }}
+                >
+                  <strong>Giải thích:</strong> {q.explanation}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

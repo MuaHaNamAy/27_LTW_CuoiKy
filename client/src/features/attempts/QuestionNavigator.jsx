@@ -5,7 +5,9 @@ export default function QuestionNavigator({
   flagged = {},
   onSelectQuestion,
 }) {
-  const answeredCount = questions.filter((q) => Boolean(answers[q.questionId])).length;
+  const answeredCount = questions.filter(
+    (q) => (answers[q.questionId]?.length || 0) > 0
+  ).length;
 
   return (
     <div
@@ -16,7 +18,7 @@ export default function QuestionNavigator({
         border: '1px solid #e5e7eb',
       }}
     >
-      <div style={{ marginBottom: '12px', fontWeight: 700 }}>
+      <div style={{ fontWeight: 700, marginBottom: '8px' }}>
         Danh sách câu hỏi ({answeredCount}/{questions.length})
       </div>
 
@@ -25,65 +27,57 @@ export default function QuestionNavigator({
           display: 'grid',
           gridTemplateColumns: 'repeat(5, 1fr)',
           gap: '8px',
+          marginBottom: '14px',
         }}
       >
         {questions.map((q, idx) => {
           const isCurrent = idx === currentIndex;
-          const isAnswered = Boolean(answers[q.questionId]);
-          const isFlagged = Boolean(flagged[q.questionId]);
+          const isAnswered = (answers[q.questionId]?.length || 0) > 0;
+          const isFlag = Boolean(flagged[q.questionId]);
 
-          let backgroundColor = '#f3f4f6';
+          let bg = '#f3f4f6';
           let color = '#111827';
-          let borderColor = '#d1d5db';
+          let border = '1px solid #d1d5db';
 
           if (isAnswered) {
-            backgroundColor = '#dcfce7';
+            bg = '#dcfce7';
             color = '#166534';
-            borderColor = '#4ade80';
+            border = '1px solid #86efac';
           }
-          if (isFlagged) {
-            backgroundColor = '#fef3c7';
+          if (isFlag) {
+            bg = '#fef3c7';
             color = '#92400e';
-            borderColor = '#f59e0b';
+            border = '1px solid #fcd34d';
           }
           if (isCurrent) {
-            borderColor = '#2563eb';
+            border = '2px solid #2563eb';
           }
 
           return (
             <button
               key={q.questionId}
               type="button"
-              onClick={() => onSelectQuestion?.(idx)}
+              onClick={() => onSelectQuestion(idx)}
               style={{
                 padding: '8px 0',
                 borderRadius: '6px',
-                border: `${isCurrent ? '2px' : '1px'} solid ${borderColor}`,
-                backgroundColor,
+                backgroundColor: bg,
                 color,
-                fontWeight: isCurrent || isAnswered ? 700 : 500,
+                border,
+                fontWeight: isCurrent ? 700 : 500,
                 cursor: 'pointer',
               }}
             >
-              {q.index}
+              {idx + 1}
             </button>
           );
         })}
       </div>
 
-      <div
-        style={{
-          marginTop: '14px',
-          fontSize: '0.85rem',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '4px',
-          color: '#4b5563',
-        }}
-      >
-        <span>• Nền xanh lá: Đã trả lời</span>
-        <span>• Nền vàng: Đánh dấu xem lại</span>
-        <span>• Viền xanh dương: Câu đang chọn</span>
+      <div style={{ fontSize: '12px', color: '#6b7280', lineHeight: 1.7 }}>
+        <div>• Viền xanh: Câu đang xem</div>
+        <div>• Nền xanh lá: Đã chọn đáp án</div>
+        <div>• Nền vàng: Đánh dấu xem lại</div>
       </div>
     </div>
   );

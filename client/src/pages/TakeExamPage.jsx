@@ -39,7 +39,6 @@ export default function TakeExamPage() {
 
   const activeAttemptId = id || currentAttempt?._id;
 
-  // Tải thông tin bài thi: hỗ trợ cả /exams/:examId/take lẫn /attempts/:id/take (và khôi phục khi F5)
   useEffect(() => {
     if (examId) {
       if (startedExamRef.current === examId) return;
@@ -63,14 +62,12 @@ export default function TakeExamPage() {
     }
   }, [id, examId, currentAttempt, dispatch, navigate]);
 
-  // Nếu bài thi đã nộp (ví dụ quá giờ trên server), chuyển sang trang kết quả
   useEffect(() => {
     if (!examId && currentAttempt?._id === id && currentAttempt?.status === 'submitted') {
       navigate(`/attempts/${id}/result`, { replace: true });
     }
   }, [id, examId, currentAttempt, navigate]);
 
-  // Cảnh báo rời tab / chuyển cửa sổ khi đang làm bài
   useEffect(() => {
     if (!currentAttempt || currentAttempt.status !== 'in_progress') return;
 
@@ -117,12 +114,13 @@ export default function TakeExamPage() {
 
   const questions = currentAttempt.questions || [];
   const activeQuestion = questions[currentIndex];
-  const answeredCount = questions.filter((q) => Boolean(answers[q.questionId])).length;
+  const answeredCount = questions.filter(
+    (q) => (answers[q.questionId]?.length || 0) > 0
+  ).length;
   const unansweredCount = questions.length - answeredCount;
 
   return (
     <div style={{ maxWidth: '1100px', margin: '24px auto', padding: '0 16px' }}>
-      {/* Thanh tiêu đề & đồng hồ */}
       <div
         className="card"
         style={{
@@ -140,7 +138,7 @@ export default function TakeExamPage() {
         <div>
           <h2 style={{ margin: 0 }}>{currentAttempt.exam?.title || 'Bài thi'}</h2>
           <small style={{ color: '#6b7280' }}>
-            Mã đề: {currentAttempt.exam?.code || currentAttempt.exam?.examCode || 'N/A'} • Số lần rời tab: {tabSwitchCount}
+            Mã đề: {currentAttempt.exam?.code || 'N/A'} • Số lần rời tab: {tabSwitchCount}
           </small>
         </div>
 
@@ -160,7 +158,6 @@ export default function TakeExamPage() {
         </div>
       </div>
 
-      {/* Banner cảnh báo rời tab */}
       {tabWarning && (
         <div
           style={{
@@ -196,7 +193,6 @@ export default function TakeExamPage() {
 
       {error && <ErrorMessage message={error} />}
 
-      {/* Khu vực làm bài 2 cột */}
       <div
         style={{
           display: 'grid',
@@ -208,19 +204,18 @@ export default function TakeExamPage() {
         <div>
           <QuestionCard
             question={activeQuestion}
-            selectedOptionId={
-              activeQuestion ? answers[activeQuestion.questionId] : null
+            selectedOptionIds={
+              activeQuestion ? answers[activeQuestion.questionId] || [] : []
             }
             isFlagged={
               activeQuestion ? Boolean(flagged[activeQuestion.questionId]) : false
             }
-            onSelectOption={(questionId, optionId) =>
-              dispatch(selectOption({ questionId, optionId }))
+            onSelectOption={(questionId, optionId, questionType) =>
+              dispatch(selectOption({ questionId, optionId, questionType }))
             }
             onToggleFlag={(questionId) => dispatch(toggleFlagQuestion(questionId))}
           />
 
-          {/* Nút điều hướng Trước / Sau */}
           <div
             style={{
               display: 'flex',
@@ -257,7 +252,6 @@ export default function TakeExamPage() {
         />
       </div>
 
-      {/* Hộp thoại xác nhận nộp bài */}
       <ConfirmDialog
         open={showConfirm}
         title="Xác nhận nộp bài thi"

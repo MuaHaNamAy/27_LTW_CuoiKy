@@ -2,22 +2,9 @@ import { Attempt } from '../models/Attempt.js';
 import { buildPageResult, parsePagination } from '../utils/pagination.js';
 import { Exam } from '../models/Exam.js';
 import { Question } from '../models/Question.js';
-import * as ApiErrorMod from '../utils/ApiError.js';
+import { ApiError } from '../utils/ApiError.js';
 
-const ApiError = ApiErrorMod.ApiError || ApiErrorMod.default;
-
-const createApiError = (statusCode, message) => {
-  const err = new ApiError(statusCode, message);
-  if (typeof err.message !== 'string' || !err.message || err.message === String(statusCode)) {
-    const swapped = new ApiError(message, statusCode);
-    swapped.statusCode = statusCode;
-    return swapped;
-  }
-  err.statusCode = err.statusCode || statusCode;
-  return err;
-};
-
-// 1. Hàm trộn mảng ngẫu nhiên theo thuật toán Fisher-Yates
+// Trộn mảng ngẫu nhiên theo thuật toán Fisher-Yates
 const shuffleArray = (array) => {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -27,19 +14,15 @@ const shuffleArray = (array) => {
   return arr;
 };
 
-// 2. Chuẩn hóa danh sách đáp án của 1 câu hỏi để luôn có optionId thống nhất
-const normalizeOptions = (question) => {
-  return (question.options || []).map((opt, idx) => ({
+// Chuẩn hóa danh sách phương án trả lời của 1 câu hỏi
+const normalizeOptions = (question) =>
+  (question.options || []).map((opt, idx) => ({
     optionId: opt._id ? opt._id.toString() : String(idx),
-    text: opt.text || opt.content || String(opt),
-    isCorrect:
-      opt.isCorrect === true ||
-      (question.correctOption !== undefined &&
-        String(question.correctOption) === String(opt._id ?? idx)),
+    text: opt.text,
+    isCorrect: opt.isCorrect === true,
   }));
-};
 
-// 3. Hàm chấm điểm và khóa trạng thái bài thi (chống nộp trùng)
+// Chấm điểm (hỗ trợ cả câu 1 đáp án và nhiều đáp án) và khóa trạng thái bài thi
 const finalizeAndGradeAttempt = async ({
   attempt,
   submittedAnswers = [],
@@ -47,15 +30,19 @@ const finalizeAndGradeAttempt = async ({
   autoSubmitted = false,
 }) => {
   const answerMap = new Map();
-  // Ưu tiên đáp án đã lưu sẵn trên attempt (nếu có), sau đó ghi đè bằng đáp án client gửi lên
   (attempt.answers || []).forEach((a) => {
-    if (a.selectedOptionId) {
-      answerMap.set(a.questionId.toString(), a.selectedOptionId);
+    if (Array.isArray(a.selectedOptionIds) && a.selectedOptionIds.length > 0) {
+      answerMap.set(a.questionId.toString(), a.selectedOptionIds.map(String));
     }
   });
   (submittedAnswers || []).forEach((a) => {
     if (a?.questionId) {
-      answerMap.set(String(a.questionId), a.selectedOptionId || null);
+      const ids = Array.isArray(a.selectedOptionIds)
+        ? a.selectedOptionIds.map(String)
+        : a.selectedOptionId
+          ? [String(a.selectedOptionId)]
+          : [];
+      answerMap.set(String(a.questionId), ids);
     }
   });
 
@@ -63,8 +50,6 @@ const finalizeAndGradeAttempt = async ({
   const questions = await Question.find({ _id: { $in: questionIds } }).lean();
   const questionMap = new Map(questions.map((q) => [q._id.toString(), q]));
 
-  let totalScore = 0;
-  let maxScore = 0;
   let correctCount = 0;
   const gradedAnswers = [];
 
@@ -73,34 +58,42 @@ const finalizeAndGradeAttempt = async ({
     const q = questionMap.get(qId);
     if (!q) continue;
 
-    const points = Number(q.points) > 0 ? Number(q.points) : 1;
-    maxScore += points;
-
     const options = normalizeOptions(q);
-    const correctOpt = options.find((o) => o.isCorrect);
-    const selectedOptionId = answerMap.get(qId) || null;
-    const isCorrect = Boolean(
-      selectedOptionId && correctOpt && selectedOptionId === correctOpt.optionId
-    );
+    const validOptionIdSet = new Set(options.map((o) => o.optionId));
+    const correctOptionIds = options
+      .filter((o) => o.isCorrect)
+      .map((o) => o.optionId);
+
+    // Lọc các optionId hợp lệ và loại bỏ trùng lặp
+    const uniqueSelectedIds = [
+      ...new Set(
+        (answerMap.get(qId) || []).filter((id) => validOptionIdSet.has(id))
+      ),
+    ];
+
+    // Chỉ tính đúng khi chọn đủ tất cả đáp án đúng và không chọn thừa đáp án sai
+    const isCorrect =
+      correctOptionIds.length > 0 &&
+      uniqueSelectedIds.length === correctOptionIds.length &&
+      correctOptionIds.every((id) => uniqueSelectedIds.includes(id));
 
     if (isCorrect) {
       correctCount += 1;
-      totalScore += points;
     }
 
     gradedAnswers.push({
       questionId: q._id,
-      selectedOptionId,
+      selectedOptionIds: uniqueSelectedIds,
       isCorrect,
-      pointsEarned: isCorrect ? points : 0,
     });
   }
 
   const totalQuestions = attempt.shuffledQuestions.length;
-  const scoreOnTen =
-    maxScore > 0 ? Number(((totalScore / maxScore) * 10).toFixed(2)) : 0;
+  const score =
+    totalQuestions > 0
+      ? Number(((correctCount / totalQuestions) * 10).toFixed(2))
+      : 0;
 
-  // Atomic update với điều kiện status: 'in_progress' để chống nộp trùng
   const updatedAttempt = await Attempt.findOneAndUpdate(
     { _id: attempt._id, status: 'in_progress' },
     {
@@ -109,10 +102,11 @@ const finalizeAndGradeAttempt = async ({
         answers: gradedAnswers,
         submittedAt: new Date(),
         autoSubmitted: Boolean(autoSubmitted),
-        tabSwitchCount: Math.max(attempt.tabSwitchCount || 0, Number(tabSwitchCount) || 0),
-        score: scoreOnTen,      // Điểm thang 10 (khớp min: 0, max: 10 và TV1, TV2)
-        rawScore: totalScore,   // Tổng điểm cộng dồn theo từng câu
-        maxScore,
+        tabSwitchCount: Math.max(
+          attempt.tabSwitchCount || 0,
+          Number(tabSwitchCount) || 0
+        ),
+        score,
         correctCount,
         totalQuestions,
       },
@@ -120,7 +114,6 @@ const finalizeAndGradeAttempt = async ({
     { new: true }
   );
 
-  // Nếu có request khác vừa nộp trước đó vài mili-giây, trả về bản đã nộp đó
   if (!updatedAttempt) {
     return Attempt.findById(attempt._id);
   }
@@ -128,10 +121,10 @@ const finalizeAndGradeAttempt = async ({
   return updatedAttempt;
 };
 
-// 4. Đóng gói dữ liệu trả về client (ẩn toàn bộ đáp án đúng khi status === 'in_progress')
+// Đóng gói dữ liệu trả về client (ẩn đáp án đúng khi status === 'in_progress')
 const buildAttemptPayload = async (attempt) => {
   const exam = await Exam.findById(attempt.exam)
-    .select('title code examCode durationMinutes duration description')
+    .select('title code durationMinutes description')
     .lean();
 
   const questionIds = attempt.shuffledQuestions.map((sq) => sq.questionId);
@@ -152,7 +145,6 @@ const buildAttemptPayload = async (attempt) => {
       const allOptions = normalizeOptions(q);
       const optionMap = new Map(allOptions.map((o) => [o.optionId, o]));
 
-      // Sắp xếp đáp án đúng theo thứ tự đã trộn lưu trong attempt
       const orderedOptions = sq.optionOrder
         .map((optId) => optionMap.get(optId))
         .filter(Boolean)
@@ -161,7 +153,6 @@ const buildAttemptPayload = async (attempt) => {
             optionId: opt.optionId,
             text: opt.text,
           };
-          // Chỉ trả về isCorrect sau khi thí sinh đã nộp bài
           if (isSubmitted) {
             baseOption.isCorrect = opt.isCorrect;
           }
@@ -173,15 +164,14 @@ const buildAttemptPayload = async (attempt) => {
       const questionPayload = {
         index: index + 1,
         questionId: qId,
-        content: q.content || q.text || q.question || '',
-        points: Number(q.points) > 0 ? Number(q.points) : 1,
+        type: q.type || 'single',
+        content: q.content || '',
         options: orderedOptions,
-        selectedOptionId: userAnswer?.selectedOptionId || null,
+        selectedOptionIds: userAnswer?.selectedOptionIds || [],
       };
 
       if (isSubmitted) {
         questionPayload.isCorrect = userAnswer?.isCorrect || false;
-        questionPayload.pointsEarned = userAnswer?.pointsEarned || 0;
         questionPayload.explanation = q.explanation || '';
       }
 
@@ -198,22 +188,23 @@ const buildAttemptPayload = async (attempt) => {
     submittedAt: attempt.submittedAt,
     autoSubmitted: attempt.autoSubmitted,
     tabSwitchCount: attempt.tabSwitchCount,
-    score: isSubmitted ? (attempt.rawScore ?? attempt.score) : undefined,
-    maxScore: isSubmitted ? attempt.maxScore : undefined,
-    scoreOnTen: isSubmitted ? attempt.score : undefined,
+    score: isSubmitted ? attempt.score : undefined,
     correctCount: isSubmitted ? attempt.correctCount : undefined,
     totalQuestions: formattedQuestions.length,
     questions: formattedQuestions,
   };
 };
 
-// [Thành viên 1] GET /api/attempts: lịch sử các lần thi của chính thí sinh đang đăng nhập
+// [Thành viên 1] GET /api/attempts: lịch sử các lần thi đã nộp của thí sinh
 export const listMyAttempts = async (req, res) => {
   const pageInfo = parsePagination(req.query);
-  const filter = { user: req.user._id };
+  const filter = { user: req.user._id, status: { $ne: 'in_progress' } };
 
   const [items, total] = await Promise.all([
-    Attempt.find(filter).sort({ submittedAt: -1, createdAt: -1 }).skip(pageInfo.skip).limit(pageInfo.limit),
+    Attempt.find(filter)
+      .sort({ submittedAt: -1, createdAt: -1 })
+      .skip(pageInfo.skip)
+      .limit(pageInfo.limit),
     Attempt.countDocuments(filter),
   ]);
   res.json(buildPageResult(items, total, pageInfo));
@@ -226,35 +217,26 @@ export const startAttempt = async (req, res, next) => {
     const userId = req.user._id;
 
     if (!code && !examId) {
-      throw createApiError(400, 'Vui lòng nhập mã đề thi');
+      throw new ApiError(400, 'Vui lòng nhập mã đề thi');
     }
 
-    let exam;
-    if (examId) {
-      exam = await Exam.findById(examId);
-    } else {
-      const normalizedCode = String(code).trim().toUpperCase();
-      exam = await Exam.findOne({
-        $or: [{ code: normalizedCode }, { examCode: normalizedCode }],
-      });
-    }
+    const exam = examId
+      ? await Exam.findById(examId)
+      : await Exam.findOne({ code: String(code).trim().toUpperCase() });
 
     if (!exam) {
-      throw createApiError(404, 'Không tìm thấy đề thi với mã đã nhập');
+      throw new ApiError(404, 'Không tìm thấy đề thi với mã đã nhập');
     }
 
     const now = new Date();
-    const openTime = exam.startTime || exam.openAt;
-    const closeTime = exam.endTime || exam.closeAt;
-
-    if (openTime && now < new Date(openTime)) {
-      throw createApiError(400, 'Kỳ thi chưa đến giờ mở đề');
+    if (exam.openAt && now < new Date(exam.openAt)) {
+      throw new ApiError(400, 'Kỳ thi chưa đến giờ mở đề');
     }
-    if (closeTime && now > new Date(closeTime)) {
-      throw createApiError(400, 'Kỳ thi đã kết thúc');
+    if (exam.closeAt && now > new Date(exam.closeAt)) {
+      throw new ApiError(400, 'Kỳ thi đã kết thúc');
     }
 
-    // Nếu thí sinh có lượt thi đang dở cho đề này
+    // Khôi phục lượt thi đang làm dở nếu vẫn còn thời gian
     const existingInProgress = await Attempt.findOne({
       exam: exam._id,
       user: userId,
@@ -272,7 +254,6 @@ export const startAttempt = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra giới hạn số lần làm bài (nếu đề có cấu hình maxAttempts)
     if (exam.maxAttempts && exam.maxAttempts > 0) {
       const submittedCount = await Attempt.countDocuments({
         exam: exam._id,
@@ -280,21 +261,20 @@ export const startAttempt = async (req, res, next) => {
         status: 'submitted',
       });
       if (submittedCount >= exam.maxAttempts) {
-        throw createApiError(
+        throw new ApiError(
           400,
           `Bạn đã sử dụng hết ${exam.maxAttempts} lượt làm bài cho đề thi này`
         );
       }
     }
 
-    const rawQuestions = exam.questions || [];
-    const examQuestionIds = rawQuestions.map((item) =>
+    const examQuestionIds = (exam.questions || []).map((item) =>
       item?.question ? item.question : item
     );
 
     const questions = await Question.find({ _id: { $in: examQuestionIds } }).lean();
     if (!questions.length) {
-      throw createApiError(400, 'Đề thi chưa có câu hỏi');
+      throw new ApiError(400, 'Đề thi chưa có câu hỏi');
     }
 
     const shuffledQuestions = shuffleArray(questions).map((q) => {
@@ -306,13 +286,13 @@ export const startAttempt = async (req, res, next) => {
       };
     });
 
-    const durationMinutes = Number(exam.durationMinutes || exam.duration || 45);
+    const durationMinutes = Number(exam.durationMinutes || 45);
     const startedAt = new Date();
     const expiresAt = new Date(startedAt.getTime() + durationMinutes * 60 * 1000);
 
     const newAttempt = await Attempt.create({
       exam: exam._id,
-      examTitle: exam.title || 'Bài thi trắc nghiệm',
+      examTitle: exam.title,
       user: userId,
       status: 'in_progress',
       shuffledQuestions,
@@ -334,16 +314,15 @@ export const getAttemptById = async (req, res, next) => {
   try {
     const attempt = await Attempt.findById(req.params.id);
     if (!attempt) {
-      throw createApiError(404, 'Không tìm thấy lượt làm bài');
+      throw new ApiError(404, 'Không tìm thấy lượt làm bài');
     }
 
     const isOwner = attempt.user.toString() === req.user._id.toString();
     const isStaff = ['admin', 'lecturer'].includes(req.user.role);
     if (!isOwner && !isStaff) {
-      throw createApiError(403, 'Bạn không có quyền truy cập lượt làm bài này');
+      throw new ApiError(403, 'Bạn không có quyền truy cập lượt làm bài này');
     }
 
-    // Nếu đang thi mà đồng hồ server đã hết giờ -> tự động chấm điểm
     if (
       attempt.status === 'in_progress' &&
       attempt.expiresAt &&
@@ -371,14 +350,13 @@ export const submitAttempt = async (req, res, next) => {
     const attempt = await Attempt.findById(req.params.id);
 
     if (!attempt) {
-      throw createApiError(404, 'Không tìm thấy lượt làm bài');
+      throw new ApiError(404, 'Không tìm thấy lượt làm bài');
     }
 
     if (attempt.user.toString() !== req.user._id.toString()) {
-      throw createApiError(403, 'Bạn không có quyền nộp bài thi này');
+      throw new ApiError(403, 'Bạn không có quyền nộp bài thi này');
     }
 
-    // Chống nộp trùng: nếu đã submitted rồi thì trả về luôn kết quả đã chấm
     if (attempt.status === 'submitted') {
       const payload = await buildAttemptPayload(attempt);
       return res.status(200).json({
@@ -388,7 +366,6 @@ export const submitAttempt = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra giờ server (cho phép ân hạn 5 giây độ trễ mạng)
     const now = new Date();
     const isOvertime = attempt.expiresAt
       ? now > new Date(new Date(attempt.expiresAt).getTime() + 5000)

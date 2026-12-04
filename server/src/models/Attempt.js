@@ -7,17 +7,13 @@ const answerSchema = new mongoose.Schema(
       ref: 'Question',
       required: true,
     },
-    selectedOptionId: {
-      type: String,
-      default: null,
+    selectedOptionIds: {
+      type: [String],
+      default: [],
     },
     isCorrect: {
       type: Boolean,
       default: false,
-    },
-    pointsEarned: {
-      type: Number,
-      default: 0,
     },
   },
   { _id: false }
@@ -60,8 +56,6 @@ const attemptSchema = new mongoose.Schema(
     expiresAt: { type: Date },
     autoSubmitted: { type: Boolean, default: false },
     tabSwitchCount: { type: Number, default: 0 },
-    rawScore: { type: Number, default: 0 },
-    maxScore: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

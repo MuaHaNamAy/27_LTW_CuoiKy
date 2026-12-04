@@ -3,7 +3,6 @@ import { apiRequest } from '../api/api';
 
 const getDraftKey = (attemptId) => `exam_draft_${attemptId}`;
 
-// Lấy JWT token từ localStorage để gửi kèm header Authorization
 const getAuthToken = () => {
   try {
     const directToken =
@@ -21,7 +20,7 @@ const getAuthToken = () => {
       }
     }
   } catch {
-    // Bỏ qua nếu dữ liệu storage không phải JSON
+    // Ignore
   }
   return null;
 };
@@ -39,7 +38,7 @@ const saveDraftToStorage = (attemptId, draftData) => {
   try {
     localStorage.setItem(getDraftKey(attemptId), JSON.stringify(draftData));
   } catch {
-    // Bỏ qua nếu trình duyệt chặn storage
+    // Ignore
   }
 };
 
@@ -51,7 +50,6 @@ export const clearDraftFromStorage = (attemptId) => {
   }
 };
 
-// Thunk 1: Vào thi bằng mã đề hoặc examId
 export const startAttempt = createAsyncThunk(
   'attempt/startAttempt',
   async (payload, { rejectWithValue }) => {
@@ -71,7 +69,6 @@ export const startAttempt = createAsyncThunk(
   }
 );
 
-// Thunk 2: Tải dữ liệu lượt thi (khi làm bài, F5 hoặc xem kết quả)
 export const fetchAttemptById = createAsyncThunk(
   'attempt/fetchAttemptById',
   async (arg, { rejectWithValue }) => {
@@ -90,7 +87,6 @@ export const fetchAttemptById = createAsyncThunk(
   }
 );
 
-// Thunk 3: Nộp bài (thủ công hoặc tự nộp khi hết giờ)
 export const submitAttempt = createAsyncThunk(
   'attempt/submitAttempt',
   async (
@@ -100,9 +96,11 @@ export const submitAttempt = createAsyncThunk(
     try {
       const { answers, tabSwitchCount } = getState().attempt;
       const formattedAnswers = Object.entries(answers).map(
-        ([questionId, selectedOptionId]) => ({
+        ([questionId, selectedOptionIds]) => ({
           questionId,
-          selectedOptionId,
+          selectedOptionIds: Array.isArray(selectedOptionIds)
+            ? selectedOptionIds
+            : [],
         })
       );
 
@@ -128,7 +126,7 @@ export const submitAttempt = createAsyncThunk(
 const initialState = {
   currentAttempt: null,
   currentIndex: 0,
-  answers: {}, // { [questionId]: optionId }
+  answers: {}, // { [questionId]: string[] }
   flagged: {}, // { [questionId]: true }
   tabSwitchCount: 0,
   loading: false,
@@ -144,8 +142,19 @@ const attemptSlice = createSlice({
       state.currentIndex = action.payload;
     },
     selectOption(state, action) {
-      const { questionId, optionId } = action.payload;
-      state.answers[questionId] = optionId;
+      const { questionId, optionId, questionType = 'single' } = action.payload;
+      const currentSelected = Array.isArray(state.answers[questionId])
+        ? state.answers[questionId]
+        : [];
+
+      if (questionType === 'multiple') {
+        state.answers[questionId] = currentSelected.includes(optionId)
+          ? currentSelected.filter((id) => id !== optionId)
+          : [...currentSelected, optionId];
+      } else {
+        state.answers[questionId] = [optionId];
+      }
+
       if (state.currentAttempt?._id) {
         saveDraftToStorage(state.currentAttempt._id, {
           answers: state.answers,
@@ -186,8 +195,8 @@ const attemptSlice = createSlice({
 
       const serverAnswers = {};
       (attemptData.questions || []).forEach((q) => {
-        if (q.selectedOptionId) {
-          serverAnswers[q.questionId] = q.selectedOptionId;
+        if (Array.isArray(q.selectedOptionIds) && q.selectedOptionIds.length > 0) {
+          serverAnswers[q.questionId] = q.selectedOptionIds;
         }
       });
 
