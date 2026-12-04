@@ -2,6 +2,7 @@ import AdminUsersPage from './pages/admin/AdminUsersPage.jsx';
 import OpenExamsPage from './pages/OpenExamsPage.jsx';
 import ExamFormPage from './pages/ExamFormPage.jsx';
 import ExamListPage from './pages/ExamListPage.jsx';
+import ExamResultsPage from './pages/ExamResultsPage.jsx';
 import AdminSubjectsPage from './pages/admin/AdminSubjectsPage.jsx';
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
@@ -52,6 +53,7 @@ const App = () => (
         <Route path="exams" element={<ExamListPage />} />
         <Route path="exams/new" element={<ExamFormPage />} />
         <Route path="exams/:id/edit" element={<ExamFormPage />} />
+        <Route path="exams/:id/results" element={<ExamResultsPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
       

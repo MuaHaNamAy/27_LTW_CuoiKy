@@ -87,3 +87,22 @@ th { background: var(--surface); }
 .pagination { display: flex; gap: 1rem; align-items: center; justify-content: center; margin-top: 1rem; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* [TV2] Trang kết quả đề thi: ô số liệu và biểu đồ phổ điểm */
+.muted { color: var(--muted); font-size: 0.9rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; margin: 1rem 0 0.5rem; }
+.stat-tile { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.stat-value { font-size: 1.6rem; font-weight: 600; }
+.stat-label { color: var(--text); }
+.stat-note { color: var(--muted); font-size: 0.85rem; }
+.results-head { align-items: flex-end; }
+.results-head .field { flex: 0 0 220px; margin-bottom: 0.5rem; }
+.chart { margin: 0.5rem 0 1.5rem; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-baseline { stroke: var(--muted); stroke-width: 1; }
+.chart-axis { fill: var(--muted); font-size: 12px; }
+.chart-fill { fill: var(--primary); }
+.chart-hit { fill: transparent; }
+.chart-bar:hover .chart-hit { fill: var(--surface); }
+.chart-bar:hover .chart-fill { opacity: 0.85; }
