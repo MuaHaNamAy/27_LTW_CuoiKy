@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
+  startAttempt,
   fetchAttemptById,
   setCurrentIndex,
   selectOption,
@@ -17,9 +18,10 @@ import Loading from '../components/Loading';
 import ErrorMessage from '../components/ErrorMessage';
 
 export default function TakeExamPage() {
-  const { id } = useParams();
+  const { id, examId } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const startedExamRef = useRef(null);
 
   const {
     currentAttempt,
@@ -35,19 +37,38 @@ export default function TakeExamPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [tabWarning, setTabWarning] = useState('');
 
-  // Tải thông tin bài thi (hỗ trợ khôi phục khi F5)
+  const activeAttemptId = id || currentAttempt?._id;
+
+  // Tải thông tin bài thi: hỗ trợ cả /exams/:examId/take lẫn /attempts/:id/take (và khôi phục khi F5)
   useEffect(() => {
-    if (!currentAttempt || currentAttempt._id !== id) {
+    if (examId) {
+      if (startedExamRef.current === examId) return;
+      startedExamRef.current = examId;
+
+      dispatch(startAttempt({ examId })).then((action) => {
+        if (startAttempt.fulfilled.match(action)) {
+          const attempt = action.payload;
+          if (attempt.status === 'submitted') {
+            navigate(`/attempts/${attempt._id}/result`, { replace: true });
+          } else {
+            navigate(`/attempts/${attempt._id}/take`, { replace: true });
+          }
+        }
+      });
+      return;
+    }
+
+    if (id && (!currentAttempt || currentAttempt._id !== id)) {
       dispatch(fetchAttemptById(id));
     }
-  }, [id, currentAttempt, dispatch]);
+  }, [id, examId, currentAttempt, dispatch, navigate]);
 
   // Nếu bài thi đã nộp (ví dụ quá giờ trên server), chuyển sang trang kết quả
   useEffect(() => {
-    if (currentAttempt?.status === 'submitted') {
+    if (!examId && currentAttempt?._id === id && currentAttempt?.status === 'submitted') {
       navigate(`/attempts/${id}/result`, { replace: true });
     }
-  }, [currentAttempt, id, navigate]);
+  }, [id, examId, currentAttempt, navigate]);
 
   // Cảnh báo rời tab / chuyển cửa sổ khi đang làm bài
   useEffect(() => {
@@ -78,19 +99,19 @@ export default function TakeExamPage() {
 
   const handleFinalizeSubmit = useCallback(
     async (isAuto = false) => {
-      if (submitting) return;
+      if (!activeAttemptId || submitting) return;
       setShowConfirm(false);
       const action = await dispatch(
-        submitAttempt({ attemptId: id, autoSubmitted: isAuto })
+        submitAttempt({ attemptId: activeAttemptId, autoSubmitted: isAuto })
       );
       if (submitAttempt.fulfilled.match(action)) {
-        navigate(`/attempts/${id}/result`, { replace: true });
+        navigate(`/attempts/${activeAttemptId}/result`, { replace: true });
       }
     },
-    [dispatch, id, navigate, submitting]
+    [activeAttemptId, dispatch, navigate, submitting]
   );
 
-  if (loading && !currentAttempt) return <Loading />;
+  if ((loading && !currentAttempt) || (examId && loading)) return <Loading />;
   if (error && !currentAttempt) return <ErrorMessage message={error} />;
   if (!currentAttempt) return null;
 
