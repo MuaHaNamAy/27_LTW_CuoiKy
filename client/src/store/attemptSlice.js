@@ -1,7 +1,30 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { api } from '../api/api';
+import { apiRequest } from '../api/api';
 
 const getDraftKey = (attemptId) => `exam_draft_${attemptId}`;
+
+// Lấy JWT token từ localStorage để gửi kèm header Authorization
+const getAuthToken = () => {
+  try {
+    const directToken =
+      localStorage.getItem('token') || localStorage.getItem('accessToken');
+    if (directToken) {
+      return directToken.replace(/^"|"$/g, '');
+    }
+
+    for (const key of ['auth', 'user', 'authState']) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.token) return parsed.token;
+        if (parsed?.accessToken) return parsed.accessToken;
+      }
+    }
+  } catch {
+    // Bỏ qua nếu dữ liệu storage không phải JSON
+  }
+  return null;
+};
 
 const loadDraftFromStorage = (attemptId) => {
   try {
@@ -33,27 +56,36 @@ export const startAttempt = createAsyncThunk(
   'attempt/startAttempt',
   async (payload, { rejectWithValue }) => {
     try {
-      const res = await api.post('/attempts', payload);
-      return res?.data?.data || res?.data || res;
+      const { token: passedToken, ...body } = payload || {};
+      const token = passedToken || getAuthToken();
+
+      const res = await apiRequest('/api/attempts', {
+        method: 'POST',
+        body,
+        token,
+      });
+      return res?.data || res;
     } catch (err) {
-      return rejectWithValue(
-        err.response?.data?.message || err.message || 'Không thể bắt đầu bài thi'
-      );
+      return rejectWithValue(err.message || 'Không thể bắt đầu bài thi');
     }
   }
 );
 
-// Thunk 2: Tải dữ liệu lượt thi (khi làm bài hoặc xem kết quả)
+// Thunk 2: Tải dữ liệu lượt thi (khi làm bài, F5 hoặc xem kết quả)
 export const fetchAttemptById = createAsyncThunk(
   'attempt/fetchAttemptById',
-  async (attemptId, { rejectWithValue }) => {
+  async (arg, { rejectWithValue }) => {
     try {
-      const res = await api.get(`/attempts/${attemptId}`);
-      return res?.data?.data || res?.data || res;
+      const attemptId = typeof arg === 'string' ? arg : arg.attemptId;
+      const token = (typeof arg === 'object' && arg?.token) || getAuthToken();
+
+      const res = await apiRequest(`/api/attempts/${attemptId}`, {
+        method: 'GET',
+        token,
+      });
+      return res?.data || res;
     } catch (err) {
-      return rejectWithValue(
-        err.response?.data?.message || err.message || 'Không thể tải dữ liệu bài thi'
-      );
+      return rejectWithValue(err.message || 'Không thể tải dữ liệu bài thi');
     }
   }
 );
@@ -61,7 +93,10 @@ export const fetchAttemptById = createAsyncThunk(
 // Thunk 3: Nộp bài (thủ công hoặc tự nộp khi hết giờ)
 export const submitAttempt = createAsyncThunk(
   'attempt/submitAttempt',
-  async ({ attemptId, autoSubmitted = false }, { getState, rejectWithValue }) => {
+  async (
+    { attemptId, autoSubmitted = false, token: passedToken },
+    { getState, rejectWithValue }
+  ) => {
     try {
       const { answers, tabSwitchCount } = getState().attempt;
       const formattedAnswers = Object.entries(answers).map(
@@ -71,18 +106,21 @@ export const submitAttempt = createAsyncThunk(
         })
       );
 
-      const res = await api.post(`/attempts/${attemptId}/submit`, {
-        answers: formattedAnswers,
-        tabSwitchCount,
-        autoSubmitted,
+      const token = passedToken || getAuthToken();
+      const res = await apiRequest(`/api/attempts/${attemptId}/submit`, {
+        method: 'POST',
+        body: {
+          answers: formattedAnswers,
+          tabSwitchCount,
+          autoSubmitted,
+        },
+        token,
       });
 
       clearDraftFromStorage(attemptId);
-      return res?.data?.data || res?.data || res;
+      return res?.data || res;
     } catch (err) {
-      return rejectWithValue(
-        err.response?.data?.message || err.message || 'Nộp bài thất bại, vui lòng thử lại'
-      );
+      return rejectWithValue(err.message || 'Nộp bài thất bại, vui lòng thử lại');
     }
   }
 );
@@ -146,7 +184,6 @@ const attemptSlice = createSlice({
       state.currentAttempt = attemptData;
       state.currentIndex = 0;
 
-      // Khôi phục đáp án từ server kết hợp với bản nháp localStorage (nếu đang thi)
       const serverAnswers = {};
       (attemptData.questions || []).forEach((q) => {
         if (q.selectedOptionId) {
