@@ -52,6 +52,8 @@ button, .btn {
   color: var(--text);
   cursor: pointer;
   text-decoration: none;
+  display: inline-block;
+  white-space: nowrap; /* chữ trên nút không bị xuống dòng khi cột hẹp */
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
