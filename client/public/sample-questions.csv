@@ -1,0 +1,9 @@
+content,subject,difficulty,optionA,optionB,optionC,optionD,optionE,optionF,correct
+Phương thức HTTP nào thường dùng để tạo mới tài nguyên?,LTW,easy,POST,GET,PUT,DELETE,,,A
+Thuộc tính nào giúp React nhận diện từng phần tử trong danh sách?,LTW,easy,key,id,ref,name,,,A
+Mã trạng thái HTTP nào nghĩa là không đủ quyền truy cập?,LTW,medium,403,401,404,500,,,A
+Những phương thức HTTP nào có tính idempotent?,LTW,medium,GET,PUT,DELETE,POST,,,A|B|C
+bcrypt dùng để làm gì?,LTW,medium,Băm mật khẩu,Nén dữ liệu,Tạo JWT,Mã hóa file,,,A
+Toán tử MongoDB nào dùng để lọc giá trị nằm trong một danh sách?,CSDL,easy,$in,$or,$gt,$exists,,,A
+Stage nào của Aggregation Pipeline bỏ qua N bản ghi đầu?,CSDL,medium,$skip,$limit,$match,$sort,,,A
+Những stage nào thuộc Aggregation Pipeline của MongoDB?,CSDL,hard,$match,$group,$project,$print,,,A|B|C
