@@ -7,7 +7,6 @@ const Layout = () => (
     <main className="container">
       <Outlet />
     </main>
-    <footer className="footer">Bài tập nhóm Lập trình Web - Thi trắc nghiệm trực tuyến</footer>
   </>
 );
 

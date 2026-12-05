@@ -12,7 +12,7 @@ const HomePage = () => {
         <p>
           Vui lòng <Link to="/login">đăng nhập</Link> hoặc <Link to="/register">đăng ký</Link> tài khoản thí
           sinh để bắt đầu.
-  ;      </p>
+        </p>
       </section>
     );
   }
